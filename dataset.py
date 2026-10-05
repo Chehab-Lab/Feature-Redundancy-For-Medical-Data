@@ -33,6 +33,25 @@ def balance_binary(labels, seed=0):
 
     return np.sort(np.concatenate([positives, negatives]))
 
+def sample_per_class(labels, n_per_class=800, seed=0):
+    
+    #Keep 800  random images of every label, and remove the labels with images <800
+    labels = np.asarray(labels) 
+    rng = np.random.default_rng(seed)
+
+    kept = []
+    for value in np.unique(labels):
+        class_indices = np.where(labels == value)[0]
+
+        if len(class_indices) < n_per_class:
+            continue
+
+        kept.append(rng.choice(class_indices, size=n_per_class, replace=False))
+
+    if not kept:
+        raise Exception(f"No label has at least {n_per_class} images.")
+
+    return np.sort(np.concatenate(kept))
 
 def report_class_balance(name, labels, class_names):
 
@@ -46,7 +65,7 @@ def report_class_balance(name, labels, class_names):
 
 class MedicalDataset(Dataset):
 
-    def __init__(self, config, transform=None, seed=0, cache_dir=None):
+    def __init__(self, config, transform=None, seed=0, cache_dir=None, n_per_class=800):
 
         self.name = config["name"]
         self.transform = transform if transform is not None else transforms.ToTensor()
@@ -77,11 +96,19 @@ class MedicalDataset(Dataset):
         else:
             raise Exception(f"Unknown sampling: {config['sampling']}")
 
+        #Keep 800 images per label, remove labels with fewer
+        keep = sample_per_class(raw_labels, n_per_class, seed)
+        indices = indices[keep]
+        raw_labels = [raw_labels[i] for i in keep]
+
+        #Remember which images were chosen, to check reproducibility
+        self.indices = indices
+        
         data = data.select(indices.tolist())
 
         # Map the original label values (e.g. 1, 2, 3 or False, True)
         # to 0 ... n_classes - 1, in the order of the values
-        values = sorted(int(v) for v in config["class_names"])
+        values = sorted(set(int(y) for y in raw_labels))
         self.class_names = [config["class_names"][str(v)] for v in values]
         to_index = {v: i for i, v in enumerate(values)}
         self.labels = np.array([to_index[int(y)] for y in raw_labels])
@@ -126,3 +153,18 @@ def _test_dataset(name, config_path="config.json"):
     )
 
     return dataset
+
+def _test_same_dataset(name, seed=0, config_path="config.json"):
+
+    # Load the same dataset twice with the same seed
+    config = load_dataset_config(name, config_path)
+    first = MedicalDataset(config, seed=seed)
+    second = MedicalDataset(config, seed=seed)
+
+    same = (
+        np.array_equal(first.indices, second.indices)
+        and np.array_equal(first.labels, second.labels)
+    )
+
+    print(f"{name}: same dataset with seed {seed} -> {same}")
+    return same
