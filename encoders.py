@@ -1,120 +1,70 @@
 from transformers import AutoImageProcessor, AutoModel
 import open_clip
+from PIL import Image
 import torch
 import os
 
 
-def get_encoder(encoder_id, device=None):
-
-    # Choose GPU if available, otherwise CPU
-    if device is None:
-        device = "cuda" if torch.cuda.is_available() else "cpu"
-
+def get_encoder(encoder_id, device="cuda"):
     # Where to download the models, None = default Hugging Face cache
     cache_dir = os.environ.get("FRFMD_MODELS_CACHE")
-
     # BioMedCLIP uses OpenCLIP instead of Hugging Face Transformers
     if "biomedclip" in encoder_id.lower():
-
         encoder, _, image_processor = open_clip.create_model_and_transforms(f"hf-hub:{encoder_id}", cache_dir=cache_dir)
         encoder = encoder.to(device)
-
     # Google ViT, OpenAI CLIP, DINOv3 and RAD-DINO
     else:
         image_processor = AutoImageProcessor.from_pretrained(encoder_id, cache_dir=cache_dir)
         encoder = AutoModel.from_pretrained(encoder_id, cache_dir=cache_dir).to(device)
-
-    encoder.eval() #switch to evaluation mode: dropout and batchnorm are altered accordingly,
-                   #but does not stop tracking gradients.
-
+    encoder.eval()
     return encoder, image_processor
 
 
-def get_features(encoder, X, layer):
+def get_hidden_states(encoder, X):
 
-    #X must be: (batch_size, channels, height, width) the images
-    if len(X.shape) != 4:
-        raise Exception("The function expects a tensor of 4 dimensions.")
+    # Output of the embedding layer, then the output of every transformer block
+    with torch.inference_mode():
 
-    #Put the images on the same device as the model
-    device = next(encoder.parameters()).device
-    X = X.to(device)
+        # OpenAI CLIP
+        if hasattr(encoder, "vision_model"):
+            return encoder.vision_model(pixel_values=X, output_hidden_states=True).hidden_states
 
-    features = []
+        # BioMedCLIP: the timm trunk has no hidden states, collect them block by block
+        elif hasattr(encoder, "visual"):
+            trunk = encoder.visual.trunk
+            x = trunk.norm_pre(trunk.patch_drop(trunk._pos_embed(trunk.patch_embed(X))))
+            hidden_states = [x]
+            for block in trunk.blocks:
+                x = block(x)
+                hidden_states.append(x)
+            return hidden_states
 
-    # Save the output of the selected layer
-    def hook(module, input, output):
-        features.append(output)
+        # Google ViT, DINOv3 and RAD-DINO
+        else:
+            return encoder(pixel_values=X, output_hidden_states=True).hidden_states
 
-    # Attach the hook
-    handle = layer.register_forward_hook(hook)
 
-    try:
-        with torch.no_grad():
+def get_features(encoder, X, layer, device="cuda", pooling="cls"):
 
-            # OpenAI CLIP: vision model only, skip the projection to the joint space
-            if hasattr(encoder, "vision_model"):
-                encoder.vision_model(pixel_values=X)
+    hidden_states = get_hidden_states(encoder, X.to(device))
 
-            # BioMedCLIP: vision trunk only, skip the projection head
-            elif hasattr(encoder, "visual"):
-                encoder.visual.trunk(X)
+    # layer = transformer block number, without the embedding layer:
+    # 1 = first block, n_layers = last block, negative = from the end (-1 = last)
+    n_layers = len(hidden_states) - 1
+    if not (1 <= layer <= n_layers or -n_layers <= layer <= -1):
+        raise ValueError(f"layer must be in 1..{n_layers} or -{n_layers}..-1, got {layer}")
 
-            # Google ViT, DINOv3, RAD-DINO
-            else:
-                encoder(pixel_values=X)
+    # hidden_states[0] is the embedding layer, so block k is hidden_states[k]
+    output = hidden_states[layer]
 
-    finally:
-        # Always remove the hook
-        handle.remove()
-
-    output = features[0]
-
-    # Some transformer layers return a tuple
-    if isinstance(output, tuple):
-        output = output[0]
-
-    # For transformer output: (B, tokens, hidden_size)
-    # take token 0 = CLS token
-    if len(output.shape) == 3:
+    if pooling == "mean":
+        output = output.mean(dim=1)
+    elif pooling == "max":
+        output = output.max(dim=1).values
+    elif pooling == "cls":
         output = output[:, 0, :]
-
+        
     return output
-
-
-def get_layers(encoder):
-
-    # OpenAI CLIP
-    if hasattr(encoder, "vision_model"):
-        return encoder.vision_model.encoder.layers
-
-    # BioMedCLIP
-    elif hasattr(encoder, "visual"):
-        return encoder.visual.trunk.blocks
-
-    # Current Hugging Face ViT
-    elif hasattr(encoder, "layers"):
-        return encoder.layers
-
-    # Older Hugging Face ViT / RAD-DINO structures
-    elif hasattr(encoder, "encoder") and hasattr(encoder.encoder, "layer"):
-        return encoder.encoder.layer
-
-    # DINOv3
-    elif hasattr(encoder, "model") and hasattr(encoder.model, "layer"):
-        return encoder.model.layer
-
-    # Fallback
-    else:
-        block_lists = [
-            m for m in encoder.modules()
-            if isinstance(m, torch.nn.ModuleList)
-        ]
-
-        if not block_lists:
-            raise Exception("Could not find the transformer layers.")
-
-        return max(block_lists, key=len)
 
 
 def get_transform(image_processor):
@@ -136,14 +86,63 @@ def test_encoder(encoder_id):
     size = 518 if "rad-dino" in encoder_id.lower() else 224
     X = torch.rand(2, 3, size, size)
 
-    layer = get_layers(encoder)[-1]
-
-    features = get_features(encoder, X, layer)
+    # Last transformer block
+    features = get_features(encoder, X, layer=-1)
 
     print(
         f"{encoder_id}: "
         f"input {tuple(X.shape)} -> "
         f"features {tuple(features.shape)}"
+    )
+
+    return features
+
+
+def test_get_hidden_states(encoder_id, device="cuda"):
+
+    # Load the model
+    encoder, image_processor = get_encoder(encoder_id, device)
+
+    # Create dummy images, preprocessed by the encoder's image processor
+    transform = get_transform(image_processor)
+    images = [Image.fromarray(torch.randint(0, 256, (256, 256, 3), dtype=torch.uint8).numpy()) for _ in range(2)]
+    X = torch.stack([transform(image) for image in images])
+
+    hidden_states = get_hidden_states(encoder, X.to(device))
+
+    # 1. Embedding layer + at least one transformer block
+    n_layers = len(hidden_states) - 1
+    assert n_layers >= 1, f"Expected the embedding layer and the blocks, got {len(hidden_states)} hidden states"
+
+    # 2. Every hidden state is (images, tokens, output_size), same shape everywhere
+    n_tokens, output_size = hidden_states[0].shape[1:]
+    for i, h in enumerate(hidden_states):
+        assert h.shape == (2, n_tokens, output_size), f"Hidden state {i} has shape {tuple(h.shape)}"
+
+    print(
+        f"{encoder_id}: "
+        f"{len(hidden_states)} hidden states of shape {tuple(hidden_states[0].shape)} -> OK"
+    )
+
+    return hidden_states
+
+
+def test_get_features(encoder_id, layer=-1, device="cuda"):
+
+    # Load the model
+    encoder, image_processor = get_encoder(encoder_id, device)
+
+    # Create dummy images, preprocessed by the encoder's image processor
+    transform = get_transform(image_processor)
+    images = [Image.fromarray(torch.randint(0, 256, (256, 256, 3), dtype=torch.uint8).numpy()) for _ in range(2)]
+    X = torch.stack([transform(image) for image in images])
+
+    features = get_features(encoder, X, layer, device=device)
+
+    print(
+        f"{encoder_id}: "
+        f"input {tuple(X.shape)} -> "
+        f"layer {layer} features {tuple(features.shape)}"
     )
 
     return features

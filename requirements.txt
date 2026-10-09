@@ -1,0 +1,9 @@
+torch
+torchvision
+transformers
+open_clip_torch
+datasets
+pillow
+numpy
+scikit-learn
+xgboost

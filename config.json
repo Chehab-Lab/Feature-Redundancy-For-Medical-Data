@@ -7,7 +7,8 @@
         "input_size": 224,
         "params": "86.4M",
         "active": true,
-        "output_size": 768
+        "output_size": 768,
+        "n_layers": 12
     },
 
     {
@@ -17,7 +18,8 @@
         "input_size": 224,
         "params": "88M",
         "active": true,
-        "output_size": 768
+        "output_size": 768,
+        "n_layers": 12
     },
 
     {
@@ -27,7 +29,8 @@
     "input_size": 224,
     "params": "85.7M",
     "active": true,
-    "output_size": 768
+    "output_size": 768,
+    "n_layers": 12
     },
     
     {
@@ -37,7 +40,8 @@
     "input_size": 518,
     "params": "86.6M",
     "active": true,
-    "output_size": 768
+    "output_size": 768,
+    "n_layers": 12
     },
 
     {
@@ -47,7 +51,8 @@
     "input_size": 224,
     "params": "86M",
     "active": true,
-    "output_size": 768
+    "output_size": 768,
+    "n_layers": 12
     }
 
     ],
@@ -60,7 +65,6 @@
         "image_column": "image",
         "label_column": "labels",
         "group_column": "patient_id",
-        "sampling": "single_label",
         "active": true,
         "class_names": {
             "0": "No Finding",
@@ -88,57 +92,11 @@
         "image_column": "image",
         "label_column": "label",
         "group_column": null,
-        "sampling": "all",
         "active": true,
         "class_names": {
             "1": "Meningioma",
             "2": "Glioma",
             "3": "Pituitary"
-        }
-    },
-
-    {
-        "name": "LUNAxLIDC",
-        "id": "chehablab/LUNAxLIDC",
-        "modality": "CT",
-        "image_column": "image",
-        "label_column": "has_nodule",
-        "group_column": "volume_id",
-        "sampling": "balanced",
-        "active": true,
-        "class_names": {
-            "0": "No Nodule",
-            "1": "Nodule"
-        }
-    },
-
-    {
-        "name": "UCSF_PDGM",
-        "id": "chehablab/UCSF_PDGM",
-        "modality": "MRI T1c",
-        "image_column": "t1c",
-        "label_column": "is_tumorous",
-        "group_column": "volume_id",
-        "sampling": "balanced",
-        "active": true,
-        "class_names": {
-            "0": "No Tumor",
-            "1": "Tumor"
-        }
-    },
-
-    {
-        "name": "DBCM",
-        "id": "chehablab/DBCM",
-        "modality": "MRI T1 post-contrast",
-        "image_column": "post1",
-        "label_column": "is_tumorous",
-        "group_column": "volume_id",
-        "sampling": "balanced",
-        "active": true,
-        "class_names": {
-            "0": "No Tumor",
-            "1": "Tumor"
         }
     }
 
