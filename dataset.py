@@ -81,9 +81,71 @@ class JCBTD(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
+class NCTCRCHE100K(Dataset):
+
+    def __init__(self, transform, seed=0, n_per_class=800):
+
+        self.transform = transform
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
+        data = load_dataset("chehablab/NCT-CRC-HE-100K", split="train", cache_dir=cache_dir)
+
+        labels = np.array(data["label"])
+        # 800 random patches of every tissue class with at least 800
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
+
+        # Labels 0 ... n_classes - 1, no patient or slide information
+        names = ["Adipose", "Background", "Debris", "Lymphocytes", "Mucus",
+                 "Smooth Muscle", "Normal Mucosa", "Stroma", "Tumor"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = None
+
+        self.data = data.select_columns(["image"])
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        image = self.data[idx]["image"].convert("RGB")
+        return self.transform(image), self.labels[idx]
+
+class PBC(Dataset):
+
+    def __init__(self, transform, seed=0, n_per_class=800):
+
+        self.transform = transform
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
+        data = load_dataset("chehablab/PBC", split="train", cache_dir=cache_dir)
+
+        labels = np.array(data["label"])
+        # 800 random cells of every cell type with at least 800
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
+
+        # Labels 0 ... n_classes - 1, no patient information
+        names = ["Basophil", "Eosinophil", "Erythroblast", "Immature Granulocyte",
+                 "Lymphocyte", "Monocyte", "Neutrophil", "Platelet"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = None
+
+        self.data = data.select_columns(["image"])
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        image = self.data[idx]["image"].convert("RGB")
+        return self.transform(image), self.labels[idx]
+
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
+    "chehablab/NCT-CRC-HE-100K": NCTCRCHE100K,
+    "chehablab/PBC": PBC,
 }
 
 class MedicalDataset(Dataset):
