@@ -15,7 +15,7 @@ def make_safe_splits(y, groups=None, n_splits=20, seed=0):
     y = np.asarray(y)
     all_classes = set(np.unique(y))
 
-    # JCBTD: no patient IDs available
+    # Datasets without patient IDs (none of the current datasets): split by image
     if groups is None:
         cv = StratifiedShuffleSplit(
             n_splits=n_splits,
@@ -25,7 +25,7 @@ def make_safe_splits(y, groups=None, n_splits=20, seed=0):
         )
         return list(cv.split(np.zeros(len(y)), y))
 
-    # NIHChestXR: split by patient, not by image
+    # NIHChestXR, JCBTD, PAD-UFES-20, OCT2017: split by patient, not by image
     groups = np.asarray(groups)
 
     cv = GroupShuffleSplit(

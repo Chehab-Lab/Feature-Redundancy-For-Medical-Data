@@ -54,22 +54,23 @@ class NIHChestXR(Dataset):
 
 class JCBTD(Dataset):
 
-    def __init__(self, transform, seed=0):
+    def __init__(self, transform, seed=0, n_per_class=700):
 
         self.transform = transform
         cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "/datasets")
         data = load_dataset("chehablab/JCBTD", split="train", cache_dir=cache_dir)
 
-        # All slices, no per-class sampling
         labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
+        # 700 random slices of every label with at least 700
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
 
-        # Labels 0 ... n_classes - 1, no patient information
+        # Labels 0 ... n_classes - 1, and the patient of each slice
         names = {1: "Meningioma", 2: "Glioma", 3: "Pituitary"}
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
         self.class_names = [names[v] for v in values]
-        self.groups = None
+        self.groups = np.array(data["patient_id"])
 
         self.data = data.select_columns(["image"])
 
@@ -80,109 +81,26 @@ class JCBTD(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
-class NCTCRCHE100K(Dataset):
 
-    def __init__(self, transform, seed=0):
-
-        self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        data = load_dataset("chehablab/NCT-CRC-HE-100K", split="train", cache_dir=cache_dir)
-
-        # All patches, no per-class sampling
-        labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
-
-        # Labels 0 ... n_classes - 1, no patient or slide information
-        names = ["Adipose", "Background", "Debris", "Lymphocytes", "Mucus",
-                 "Smooth Muscle", "Normal Mucosa", "Stroma", "Tumor"]
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
-        self.class_names = [names[v] for v in values]
-        self.groups = None
-
-        self.data = data.select_columns(["image"])
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        image = self.data[idx]["image"].convert("RGB")
-        return self.transform(image), self.labels[idx]
-
-class PBC(Dataset):
-
-    def __init__(self, transform, seed=0):
-
-        self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        data = load_dataset("chehablab/PBC", split="train", cache_dir=cache_dir)
-
-        # All cells, no per-class sampling
-        labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
-
-        # Labels 0 ... n_classes - 1, no patient information
-        names = ["Basophil", "Eosinophil", "Erythroblast", "Immature Granulocyte",
-                 "Lymphocyte", "Monocyte", "Neutrophil", "Platelet"]
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
-        self.class_names = [names[v] for v in values]
-        self.groups = None
-
-        self.data = data.select_columns(["image"])
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        image = self.data[idx]["image"].convert("RGB")
-        return self.transform(image), self.labels[idx]
-
-class HyperKvasir(Dataset):
-
-    def __init__(self, transform, seed=0):
-
-        self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        data = load_dataset("chehablab/HyperKvasirDataset", split="train", cache_dir=cache_dir)
-
-        # All endoscopy images, no per-class sampling
-        labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
-
-        # Labels 0 ... n_classes - 1, names from the finding column, no patient information
-        names = dict(zip(labels.tolist(), data["finding"]))
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
-        self.class_names = [names[v] for v in values]
-        self.groups = None
-
-        self.data = data.select_columns(["image"])
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        image = self.data[idx]["image"].convert("RGB")
-        return self.transform(image), self.labels[idx]
 
 class PADUFES20(Dataset):
 
-    def __init__(self, transform, seed=0):
+    def __init__(self, transform, seed=0, n_per_class=150):
 
         self.transform = transform
         cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
         data = load_dataset("chehablab/PAD-UFES-20", split="train", cache_dir=cache_dir)
 
-        # All lesion photos, no per-class sampling
         labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
+        # 150 random lesion photos of every diagnosis with at least 150 (melanoma, 52 photos, is dropped)
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
 
         # Labels 0 ... n_classes - 1, and the patient of each photo
         names = ["Actinic Keratosis", "Basal Cell Carcinoma", "Melanoma",
                  "Nevus", "Squamous Cell Carcinoma", "Seborrheic Keratosis"]
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
         self.class_names = [names[v] for v in values]
         self.groups = np.array(data["patient_id"])
 
@@ -197,50 +115,22 @@ class PADUFES20(Dataset):
 
 class OCT2017(Dataset):
 
-    def __init__(self, transform, seed=0):
+    def __init__(self, transform, seed=0, n_per_class=3000):
 
         self.transform = transform
         cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        # The Hub "train" split holds both original splits (see the split column); all images are used
+        # The Hub "train" split holds both original splits (see the split column); both are sampled from
         data = load_dataset("chehablab/OCT2017", split="train", cache_dir=cache_dir)
 
-        # All B-scans, no per-class sampling
         labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
+        # 3000 random B-scans of every diagnosis with at least 3000
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
 
         # Labels 0 ... n_classes - 1, and the patient of each B-scan
         names = ["CNV", "DME", "Drusen", "Normal"]
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
-        self.class_names = [names[v] for v in values]
-        self.groups = np.array(data["patient_id"])
-
-        self.data = data.select_columns(["image"])
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        image = self.data[idx]["image"].convert("RGB")
-        return self.transform(image), self.labels[idx]
-
-class FetalPlanesDB(Dataset):
-
-    def __init__(self, transform, seed=0):
-
-        self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        # The Hub "train" split holds both original splits (see the split column); all images are used
-        data = load_dataset("chehablab/FETAL_PLANES_DB", split="train", cache_dir=cache_dir)
-
-        # All ultrasound images, no per-class sampling
-        labels = np.array(data["label"])
-        self.indices = np.arange(len(labels))
-
-        # Labels 0 ... n_classes - 1, names from the plane column, and the patient of each image
-        names = dict(zip(labels.tolist(), data["plane"]))
-        values = np.unique(labels)
-        self.labels = np.searchsorted(values, labels)
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
         self.class_names = [names[v] for v in values]
         self.groups = np.array(data["patient_id"])
 
@@ -256,23 +146,17 @@ class FetalPlanesDB(Dataset):
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
-    "chehablab/NCT-CRC-HE-100K": NCTCRCHE100K,
-    "chehablab/PBC": PBC,
-    "chehablab/HyperKvasirDataset": HyperKvasir,
     "chehablab/PAD-UFES-20": PADUFES20,
     "chehablab/OCT2017": OCT2017,
-    "chehablab/FETAL_PLANES_DB": FetalPlanesDB,
 }
 
 class MedicalDataset(Dataset):
-    def __init__(self, dataset_id, transform, seed=0, n_per_class=800):
+    def __init__(self, dataset_id, transform, seed=0, n_per_class=None):
         if dataset_id not in DATASETS:
             raise Exception(f"No dataset for {dataset_id}.")
-        # n_per_class only applies to NIHChestXR; the other datasets are loaded whole
-        if DATASETS[dataset_id] is NIHChestXR:
-            self.dataset = NIHChestXR(transform=transform, seed=seed, n_per_class=n_per_class)
-        else:
-            self.dataset = DATASETS[dataset_id](transform=transform, seed=seed)
+        # n_per_class=None uses the dataset's own number of images per class
+        kwargs = {} if n_per_class is None else {"n_per_class": n_per_class}
+        self.dataset = DATASETS[dataset_id](transform=transform, seed=seed, **kwargs)
 
     def __len__(self):
         return len(self.dataset)
@@ -286,24 +170,23 @@ class MedicalDataset(Dataset):
         return getattr(self.dataset, name)
 
 
-def _test_datasets(dataset_id="chehablab/JCBTD", n_per_class=800, seed=0):
+def _test_datasets(dataset_id="chehablab/JCBTD", n_per_class=None, seed=0):
 
     dataset = MedicalDataset(dataset_id, transform=transforms.ToTensor(), seed=seed, n_per_class=n_per_class)
     n_classes = len(dataset.class_names)
     counts = np.bincount(dataset.labels)
 
-    # 1. Labels 0 ... n_classes - 1, every class present
-    assert len(counts) == n_classes and counts.min() > 0, "Labels should be 0 ... n_classes - 1"
+    # 1. The same number of images in every class, labels 0 ... n_classes - 1
+    assert len(counts) == n_classes, "Labels should be 0 ... n_classes - 1"
+    assert np.all(counts == counts[0]), f"Every class should have the same number of images, got {counts.tolist()}"
+    if n_per_class is not None:
+        assert counts[0] == n_per_class, f"Expected {n_per_class} images per class, got {counts[0]}"
 
-    # 2. NIHChestXR: exactly n_per_class images of every class
-    if dataset_id == "chehablab/NIHChestXR":
-        assert np.array_equal(counts, [n_per_class] * n_classes), "Every class should have n_per_class images"
-
-    # 3. One image is a 3-channel tensor with its label
+    # 2. One image is a 3-channel tensor with its label
     image, label = dataset[0]
     assert image.shape[0] == 3, f"Expected 3 channels, got {tuple(image.shape)}"
     assert label == dataset.labels[0], "Wrong label for the first image"
 
 
-    print(f"{dataset_id}: {len(dataset)} images, {n_classes} classes {dataset.class_names}, per class {counts.tolist()}, image {tuple(image.shape)} -> OK")
+    print(f"{dataset_id}: {len(dataset)} images ({counts[0]} per class), {n_classes} classes {dataset.class_names}, image {tuple(image.shape)} -> OK")
     return dataset
