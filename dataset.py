@@ -173,12 +173,44 @@ class BUSBRA(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
+class SICAPv2(Dataset):
+
+    def __init__(self, transform, seed=0, n_per_class=None):
+
+        self.transform = transform
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
+        data = load_dataset("chehablab/SICAPv2", split="train", cache_dir=cache_dir)
+
+        labels = np.array(data["label"])
+        # n_per_class random patches of every Gleason grade; by default the size of the smallest grade
+        if n_per_class is None:
+            n_per_class = int(np.bincount(labels).min())
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
+
+        # Labels 0 ... n_classes - 1, and the patient of each patch
+        names = ["Non-cancerous", "Gleason 3", "Gleason 4", "Gleason 5"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = np.array(data["patient_id"])
+
+        self.data = data.select_columns(["image"])
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        image = self.data[idx]["image"].convert("RGB")
+        return self.transform(image), self.labels[idx]
+
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
     "chehablab/PAD-UFES-20": PADUFES20,
     "chehablab/OCT2017": OCT2017,
     "chehablab/BUS-BRA": BUSBRA,
+    "chehablab/SICAPv2": SICAPv2,
 }
 
 class MedicalDataset(Dataset):
