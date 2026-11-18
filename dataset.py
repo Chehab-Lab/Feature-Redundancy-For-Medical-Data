@@ -143,54 +143,26 @@ class OCT2017(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
-def middle_slice_per_nodule(volume_ids, slice_ids, scores):
-    # A nodule is a run of consecutive nodule slices in one volume with the same malignancy score.
-    # Returns the index of the middle slice of every nodule.
-    volume_ids, slice_ids, scores = np.asarray(volume_ids), np.asarray(slice_ids), np.asarray(scores, dtype=float)
-    order = np.lexsort((slice_ids, volume_ids))
-    v, s, m = volume_ids[order], slice_ids[order], scores[order]
-    new = np.ones(len(order), dtype=bool)
-    new[1:] = (v[1:] != v[:-1]) | (s[1:] != s[:-1] + 1) | ~np.isclose(m[1:], m[:-1])
-    starts = np.flatnonzero(new)
-    ends = np.append(starts[1:], len(order))
-    return order[(starts + ends - 1) // 2]
 
-class LUNAxLIDC(Dataset):
+class BUSBRA(Dataset):
 
-    def __init__(self, transform, seed=0, n_per_class=None):
+    def __init__(self, transform, seed=0, n_per_class=600):
 
         self.transform = transform
         cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        data = load_dataset("chehablab/LUNAxLIDC", split="train", cache_dir=cache_dir)
+        data = load_dataset("chehablab/BUS-BRA", split="train", cache_dir=cache_dir)
 
-        # Slices with a nodule, and their volume, slice index and mean radiologist malignancy score (1-5)
-        has_nodule = np.array(data["has_nodule"])
-        nodule_rows = np.flatnonzero(has_nodule)
-        volume_ids = np.array(data["volume_id"])[nodule_rows]
-        slice_ids = np.array(data["slice_id"])[nodule_rows]
-        scores = np.array(data["malignancy_score"], dtype=float)[nodule_rows]
-
-        # One slice per nodule: the middle slice of each nodule
-        middle = middle_slice_per_nodule(volume_ids, slice_ids, scores)
-        rows, scores = nodule_rows[middle], scores[middle]
-
-        # Benign (score < 3) vs malignant (score > 3); indeterminate nodules (score = 3) are dropped
-        determinate = ~np.isclose(scores, 3)
-        rows, labels = rows[determinate], (scores[determinate] > 3).astype(int)
-        self.nodule_counts = {"Benign": int((labels == 0).sum()), "Malignant": int((labels == 1).sum()),
-                              "Indeterminate (dropped)": int((~determinate).sum())}
-
-        # n_per_class random nodules of each class; by default the size of the smaller class
-        if n_per_class is None:
-            n_per_class = int(np.bincount(labels).min())
-        keep = sample_per_class(labels, n_per_class, seed)
-        self.indices = rows[keep]
+        labels = np.array(data["label"])
+        # 600 random ultrasound images of every pathology with at least 600 (malignant has 607)
+        self.indices = sample_per_class(labels, n_per_class, seed)
         data = data.select(self.indices.tolist())
 
-        # Labels 0 (benign) and 1 (malignant), and the volume (patient) of each nodule
-        self.labels = labels[keep]
-        self.class_names = ["Benign", "Malignant"]
-        self.groups = np.array(data["volume_id"])
+        # Labels 0 (benign) and 1 (malignant), and the patient of each image
+        names = ["Benign", "Malignant"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = np.array(data["patient_id"])
 
         self.data = data.select_columns(["image"])
 
@@ -206,7 +178,7 @@ DATASETS = {
     "chehablab/JCBTD": JCBTD,
     "chehablab/PAD-UFES-20": PADUFES20,
     "chehablab/OCT2017": OCT2017,
-    "chehablab/LUNAxLIDC": LUNAxLIDC,
+    "chehablab/BUS-BRA": BUSBRA,
 }
 
 class MedicalDataset(Dataset):
