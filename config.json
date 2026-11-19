@@ -164,6 +164,21 @@
         "0": "Normal",
         "1": "Leukemia"
       }
+    },
+    {
+      "name": "LIMUC",
+      "id": "chehablab/LIMUC",
+      "modality": "Colonoscopy",
+      "image_column": "image",
+      "label_column": "label",
+      "group_column": "patient_id",
+      "active": true,
+      "class_names": {
+        "0": "Mayo 0",
+        "1": "Mayo 1",
+        "2": "Mayo 2",
+        "3": "Mayo 3"
+      }
     }
   ]
 }

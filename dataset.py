@@ -236,6 +236,37 @@ class CNMC2019(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
+class LIMUC(Dataset):
+
+    def __init__(self, transform, seed=0, n_per_class=None):
+
+        self.transform = transform
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
+        data = load_dataset("chehablab/LIMUC", split="train", cache_dir=cache_dir)
+
+        labels = np.array(data["label"])
+        # n_per_class random colonoscopy images of every Mayo score; by default the size of the smallest (Mayo 3, 865)
+        if n_per_class is None:
+            n_per_class = int(np.bincount(labels).min())
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
+
+        # Labels 0 ... n_classes - 1 (Mayo endoscopic score), and the patient of each image
+        names = ["Mayo 0", "Mayo 1", "Mayo 2", "Mayo 3"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = np.array(data["patient_id"])
+
+        self.data = data.select_columns(["image"])
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        image = self.data[idx]["image"].convert("RGB")
+        return self.transform(image), self.labels[idx]
+
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
@@ -244,6 +275,7 @@ DATASETS = {
     "chehablab/BUS-BRA": BUSBRA,
     "chehablab/SICAPv2": SICAPv2,
     "chehablab/C-NMC-2019": CNMC2019,
+    "chehablab/LIMUC": LIMUC,
 }
 
 class MedicalDataset(Dataset):
