@@ -57,7 +57,7 @@ class JCBTD(Dataset):
     def __init__(self, transform, seed=0, n_per_class=700):
 
         self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "/datasets")
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
         data = load_dataset("chehablab/JCBTD", split="train", cache_dir=cache_dir)
 
         labels = np.array(data["label"])
