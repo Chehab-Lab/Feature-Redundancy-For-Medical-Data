@@ -151,6 +151,19 @@
         "2": "Gleason 4",
         "3": "Gleason 5"
       }
+    },
+    {
+      "name": "C-NMC-2019",
+      "id": "chehablab/C-NMC-2019",
+      "modality": "Blood-cell microscopy",
+      "image_column": "image",
+      "label_column": "label",
+      "group_column": "patient_id",
+      "active": true,
+      "class_names": {
+        "0": "Normal",
+        "1": "Leukemia"
+      }
     }
   ]
 }

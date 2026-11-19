@@ -204,6 +204,38 @@ class SICAPv2(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
+class CNMC2019(Dataset):
+
+    def __init__(self, transform, seed=0, n_per_class=None):
+
+        self.transform = transform
+        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
+        # The Hub "train" split holds the 3 training folds and the preliminary test set (see the split column)
+        data = load_dataset("chehablab/C-NMC-2019", split="train", cache_dir=cache_dir)
+
+        labels = np.array(data["label"])
+        # n_per_class random cells of every class; by default the size of the smaller class (normal)
+        if n_per_class is None:
+            n_per_class = int(np.bincount(labels).min())
+        self.indices = sample_per_class(labels, n_per_class, seed)
+        data = data.select(self.indices.tolist())
+
+        # Labels 0 (normal) and 1 (leukemia), and the patient of each cell
+        names = ["Normal", "Leukemia"]
+        values = np.unique(labels[self.indices])
+        self.labels = np.searchsorted(values, labels[self.indices])
+        self.class_names = [names[v] for v in values]
+        self.groups = np.array(data["patient_id"])
+
+        self.data = data.select_columns(["image"])
+
+    def __len__(self):
+        return len(self.labels)
+
+    def __getitem__(self, idx):
+        image = self.data[idx]["image"].convert("RGB")
+        return self.transform(image), self.labels[idx]
+
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
@@ -211,6 +243,7 @@ DATASETS = {
     "chehablab/OCT2017": OCT2017,
     "chehablab/BUS-BRA": BUSBRA,
     "chehablab/SICAPv2": SICAPv2,
+    "chehablab/C-NMC-2019": CNMC2019,
 }
 
 class MedicalDataset(Dataset):
