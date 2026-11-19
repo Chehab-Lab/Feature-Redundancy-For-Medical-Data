@@ -1,4 +1,3 @@
-
 {
   "encoder": [
     {
@@ -85,7 +84,7 @@
       "modality": "MRI T1c",
       "image_column": "image",
       "label_column": "label",
-      "group_column": null,
+      "group_column": "patient_id",
       "active": true,
       "class_names": {
         "1": "Meningioma",
@@ -94,42 +93,63 @@
       }
     },
     {
-      "name": "NCT-CRC-HE-100K",
-      "id": "chehablab/NCT-CRC-HE-100K",
-      "modality": "H&E histopathology",
+      "name": "PAD-UFES-20",
+      "id": "chehablab/PAD-UFES-20",
+      "modality": "Clinical skin photography",
       "image_column": "image",
       "label_column": "label",
-      "group_column": null,
+      "group_column": "patient_id",
       "active": true,
       "class_names": {
-        "0": "Adipose",
-        "1": "Background",
-        "2": "Debris",
-        "3": "Lymphocytes",
-        "4": "Mucus",
-        "5": "Smooth Muscle",
-        "6": "Normal Mucosa",
-        "7": "Stroma",
-        "8": "Tumor"
+        "0": "Actinic Keratosis",
+        "1": "Basal Cell Carcinoma",
+        "2": "Melanoma",
+        "3": "Nevus",
+        "4": "Squamous Cell Carcinoma",
+        "5": "Seborrheic Keratosis"
       }
     },
     {
-      "name": "PBC",
-      "id": "chehablab/PBC",
-      "modality": "Blood-cell microscopy",
+      "name": "OCT2017",
+      "id": "chehablab/OCT2017",
+      "modality": "Retinal OCT",
       "image_column": "image",
       "label_column": "label",
-      "group_column": null,
+      "group_column": "patient_id",
       "active": true,
       "class_names": {
-        "0": "Basophil",
-        "1": "Eosinophil",
-        "2": "Erythroblast",
-        "3": "Immature Granulocyte",
-        "4": "Lymphocyte",
-        "5": "Monocyte",
-        "6": "Neutrophil",
-        "7": "Platelet"
+        "0": "CNV",
+        "1": "DME",
+        "2": "Drusen",
+        "3": "Normal"
+      }
+    },
+    {
+      "name": "BUS-BRA",
+      "id": "chehablab/BUS-BRA",
+      "modality": "Breast ultrasound",
+      "image_column": "image",
+      "label_column": "label",
+      "group_column": "patient_id",
+      "active": true,
+      "class_names": {
+        "0": "Benign",
+        "1": "Malignant"
+      }
+    },
+    {
+      "name": "SICAPv2",
+      "id": "chehablab/SICAPv2",
+      "modality": "H&E histopathology",
+      "image_column": "image",
+      "label_column": "label",
+      "group_column": "patient_id",
+      "active": true,
+      "class_names": {
+        "0": "Non-cancerous",
+        "1": "Gleason 3",
+        "2": "Gleason 4",
+        "3": "Gleason 5"
       }
     }
   ]
