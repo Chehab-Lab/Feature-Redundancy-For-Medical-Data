@@ -164,6 +164,25 @@
         "0": "Normal",
         "1": "Leukemia"
       }
+    },
+    {
+      "name": "ODIR-5K",
+      "id": "chehablab/ODIR-5K",
+      "modality": "Colour fundus photography",
+      "image_column": "image",
+      "label_column": "labels",
+      "group_column": "patient_id",
+      "active": true,
+      "class_names": {
+        "0": "Normal",
+        "1": "Diabetic Retinopathy",
+        "2": "Glaucoma",
+        "3": "Cataract",
+        "4": "AMD",
+        "5": "Hypertensive Retinopathy",
+        "6": "Myopia",
+        "7": "Other"
+      }
     }
   ]
 }
