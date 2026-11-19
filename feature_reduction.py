@@ -4,71 +4,12 @@ import numpy as np
 import torch
 import xgboost as xgb
 
-from sklearn.model_selection import StratifiedShuffleSplit, GroupShuffleSplit
+from training import make_safe_splits
 from sklearn.metrics import roc_auc_score
 
 # Experiment settings
 K_VALUES = [25, 50, 100, 200, 400, 768]
 N_SPLITS = 20
-
-def make_safe_splits(y, groups=None, n_splits=20, seed=0):
-    y = np.asarray(y)
-    all_classes = set(np.unique(y))
-
-    # Datasets without patient IDs (none of the current datasets): split by image
-    if groups is None:
-        cv = StratifiedShuffleSplit(
-            n_splits=n_splits,
-            train_size=0.6,
-            test_size=0.4,
-            random_state=seed
-        )
-        return list(cv.split(np.zeros(len(y)), y))
-
-    # NIHChestXR, JCBTD, PAD-UFES-20, OCT2017: split by patient, not by image
-    groups = np.asarray(groups)
-
-    cv = GroupShuffleSplit(
-        n_splits=n_splits * 30,
-        train_size=0.6,
-        test_size=0.4,
-        random_state=seed
-    )
-
-    valid_splits = []
-
-    for train_idx, val_idx in cv.split(
-        np.zeros(len(y)), y, groups
-    ):
-        # Both sets must contain every class
-        train_classes = set(np.unique(y[train_idx]))
-        val_classes = set(np.unique(y[val_idx]))
-
-        if train_classes != all_classes:
-            continue
-
-        if val_classes != all_classes:
-            continue
-
-        # Verify no patient appears in both sets
-        train_patients = set(groups[train_idx])
-        val_patients = set(groups[val_idx])
-
-        assert train_patients.isdisjoint(val_patients)
-
-        valid_splits.append((train_idx, val_idx))
-
-        if len(valid_splits) == n_splits:
-            break
-
-    if len(valid_splits) < n_splits:
-        raise ValueError(
-            "Could not generate enough valid patient-level splits"
-        )
-
-    return valid_splits
-
-print("Patient-aware splitting function: OK")
 
 
 # 1. Loads the 768 extracted features from the cache

@@ -45,7 +45,11 @@ def load_features(encoder_id, dataset_id, layer=-1, seed=0, batch_size=32, devic
         os.makedirs(cache_dir, exist_ok=True)
         torch.save(data, cache_path)
 
-    return data["features"].numpy(), data["labels"].numpy()
+    # Caches from before patient IDs were saved have no "groups"
+    if "groups" not in data:
+        raise ValueError(f"{cache_path} has no patient IDs; delete it to extract the features again")
+
+    return data["features"].numpy(), data["labels"].numpy(), data["groups"]
 
 
 def save_result(result, analysis, encoder_id, dataset_id, results_dir, layer, seed):
@@ -66,7 +70,7 @@ def random_baseline(X, y, n_shuffles=100, seed=0):
 
 def pca_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
-    X, y = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+    X, y, _ = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
     # Number of standardised PCA components that explain more than 90% of the variance
     n_components, _ = pca(X)
@@ -84,7 +88,7 @@ def pca_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
 
 def pca_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
-    X, y = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+    X, y, _ = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
     # Luo score of every PCA component (PC1 first), and the same with shuffled labels
     n_components, X_pca = pca(X)
@@ -104,7 +108,7 @@ def pca_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0
 
 def luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
-    X, y = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+    X, y, _ = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
     # Luo score of every feature, and the same with shuffled labels
     result = {
@@ -121,10 +125,10 @@ def luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
 
 def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
-    X, y = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+    X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
-    # XGBoost on 20 cross-validation splits
-    models, aucs = train_xgboost(X, y, seed)
+    # XGBoost on 20 patient-level cross-validation splits
+    models, aucs = train_xgboost(X, y, groups=groups, seed=seed)
 
     # Gain of every feature in every model, 0 for the features a model never used
     gains = np.zeros((len(models), X.shape[1]))
