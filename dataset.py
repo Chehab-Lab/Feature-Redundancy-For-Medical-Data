@@ -236,44 +236,6 @@ class CNMC2019(Dataset):
         image = self.data[idx]["image"].convert("RGB")
         return self.transform(image), self.labels[idx]
 
-class ODIR5K(Dataset):
-
-    def __init__(self, transform, seed=0, n_per_class=None):
-
-        self.transform = transform
-        cache_dir = os.environ.get("FRFMD_DATASETS_CACHE", "datasets")
-        # One row per eye (left and right fundus photo of each patient), labels from that eye's keywords
-        data = load_dataset("chehablab/ODIR-5K", split="train", cache_dir=cache_dir)
-
-        # Labels of the fundus photos with exactly one label
-        all_labels = data["labels"]
-        single = np.array([i for i, l in enumerate(all_labels) if len(l) == 1])
-        labels = np.array([all_labels[i][0] for i in single])
-
-        # n_per_class random photos of every label; by default the size of the smallest label
-        if n_per_class is None:
-            n_per_class = int(np.unique(labels, return_counts=True)[1].min())
-        keep = sample_per_class(labels, n_per_class, seed)
-        self.indices = single[keep]
-        data = data.select(self.indices.tolist())
-
-        # Labels 0 ... n_classes - 1, and the patient of each photo (both eyes share a patient)
-        names = ["Normal", "Diabetic Retinopathy", "Glaucoma", "Cataract",
-                 "AMD", "Hypertensive Retinopathy", "Myopia", "Other"]
-        values = np.unique(labels[keep])
-        self.labels = np.searchsorted(values, labels[keep])
-        self.class_names = [names[v] for v in values]
-        self.groups = np.array(data["patient_id"])
-
-        self.data = data.select_columns(["image"])
-
-    def __len__(self):
-        return len(self.labels)
-
-    def __getitem__(self, idx):
-        image = self.data[idx]["image"].convert("RGB")
-        return self.transform(image), self.labels[idx]
-
 DATASETS = {
     "chehablab/NIHChestXR": NIHChestXR,
     "chehablab/JCBTD": JCBTD,
@@ -282,7 +244,6 @@ DATASETS = {
     "chehablab/BUS-BRA": BUSBRA,
     "chehablab/SICAPv2": SICAPv2,
     "chehablab/C-NMC-2019": CNMC2019,
-    "chehablab/ODIR-5K": ODIR5K,
 }
 
 class MedicalDataset(Dataset):
