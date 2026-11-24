@@ -142,6 +142,7 @@ def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
         "layer": layer,
         "seed": seed,
         "mean_auc": float(aucs.mean()),
+        "std_auc": float(aucs.std()),      # spread of the validation AUC over the 20 splits
         "gain": gains.mean(axis=0).tolist(),   # averaged over the 20 splits
     }
     save_result(result, "xgb", encoder_id, dataset_id, results_dir, layer, seed)
