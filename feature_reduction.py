@@ -6,6 +6,7 @@ import xgboost as xgb
 
 from training import make_safe_splits
 from metrics import luo_score, pca_loading_score
+from feature_analysis import load_features
 from sklearn.metrics import roc_auc_score
 
 # Experiment settings
@@ -15,26 +16,7 @@ N_REPEATS = 4    # ... repeated 4 times = 20 splits
 METHODS = ["gain", "luo", "pca_loading", "random"]   # how the top-k features are ranked
 
 
-# 1. Loads the 768 extracted features from the cache
-def load_cached(encoder_id, dataset_id, features_dir, layer=-1, seed=0):
-
-    file_name = (
-        f"{encoder_id.replace('/', '_')}__"
-        f"{dataset_id.replace('/', '_')}__"
-        f"layer{layer}__seed{seed}.pt"
-    )
-
-    path = os.path.join(features_dir, file_name)
-    data = torch.load(path, map_location="cpu", weights_only=False)
-
-    X = data["features"].numpy()
-    y = data["labels"].numpy()
-    groups = data["groups"]
-
-    return X, y, groups
-
-
-# 2. Create XGBoost classifier
+# 1. Create XGBoost classifier
 def new_model(seed=0):
 
     return xgb.XGBClassifier(
@@ -47,7 +29,7 @@ def new_model(seed=0):
     )
 
 
-# 3. Calculate validation AUC
+# 2. Calculate validation AUC
 def auc(model, X, y):
 
     proba = model.predict_proba(X)
@@ -58,7 +40,7 @@ def auc(model, X, y):
     return float(roc_auc_score(y, proba, multi_class="ovr"))
 
 
-# 4. Calculate each feature's share of total gain
+# 3. Calculate each feature's share of total gain
 def total_gain_share(model, n_features):
 
     scores = model.get_booster().get_score(
@@ -79,10 +61,10 @@ def total_gain_share(model, n_features):
 print("XGBoost helper functions: OK")
 
 def feature_reduction(
-    encoder_id, dataset_id, features_dir, reduction_dir,
-    seed=0, n_folds=N_FOLDS, n_repeats=N_REPEATS, layer=-1 ):
+    encoder_id, dataset_id, results_dir, layer=-1, seed=0,
+    batch_size=32, device="cuda", n_folds=N_FOLDS, n_repeats=N_REPEATS ):
 
-    os.makedirs(reduction_dir, exist_ok=True)
+    os.makedirs(results_dir, exist_ok=True)
     n_splits = n_folds * n_repeats
 
     # Unique filename: prevents mixing experiments (and old 60/40-split results)
@@ -93,7 +75,7 @@ def feature_reduction(
         f"{dataset_id.replace('/', '_')}__"
         f"layer{layer}__seed{seed}__cv{n_folds}x{n_repeats}__k{k_tag}__{m_tag}.json"
     )
-    path = os.path.join(reduction_dir, file_name)
+    path = os.path.join(results_dir, file_name)
 
     # Reuse completed results
     if os.path.exists(path):
@@ -110,9 +92,8 @@ def feature_reduction(
 
         raise ValueError("Saved experiment configuration mismatch")
 
-    # Load cached features, labels and patient IDs
-    X, y, groups = load_cached(
-        encoder_id, dataset_id, features_dir, layer=layer, seed=seed)
+    # Features, labels and patient IDs: from FRFMD_FEATURES_CACHE, extracted if not cached yet
+    X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
     assert X.shape[1] == 768
 
