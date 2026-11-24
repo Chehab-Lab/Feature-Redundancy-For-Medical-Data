@@ -127,8 +127,9 @@ def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
 
     X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
-    # XGBoost on 20 patient-level cross-validation splits
-    models, aucs = train_xgboost(X, y, groups=groups, seed=seed)
+    # XGBoost on patient-level 5-fold cross-validation, repeated 4 times (20 splits)
+    n_folds, n_repeats = 5, 4
+    models, aucs = train_xgboost(X, y, groups=groups, seed=seed, n_folds=n_folds, n_repeats=n_repeats)
 
     # Gain of every feature in every model, 0 for the features a model never used
     gains = np.zeros((len(models), X.shape[1]))
@@ -141,8 +142,11 @@ def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
         "dataset": dataset_id,
         "layer": layer,
         "seed": seed,
+        "n_folds": n_folds,
+        "n_repeats": n_repeats,
         "mean_auc": float(aucs.mean()),
         "std_auc": float(aucs.std()),      # spread of the validation AUC over the 20 splits
+        "aucs": aucs.tolist(),             # every split's AUC, repeat by repeat, fold by fold
         "gain": gains.mean(axis=0).tolist(),   # averaged over the 20 splits
     }
     save_result(result, "xgb", encoder_id, dataset_id, results_dir, layer, seed)

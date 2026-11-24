@@ -9,7 +9,8 @@ from sklearn.metrics import roc_auc_score
 
 # Experiment settings
 K_VALUES = [25, 50, 100, 200, 400, 768]
-N_SPLITS = 20
+N_FOLDS = 5      # 5-fold cross-validation ...
+N_REPEATS = 4    # ... repeated 4 times = 20 splits
 
 
 # 1. Loads the 768 extracted features from the cache
@@ -77,16 +78,17 @@ print("XGBoost helper functions: OK")
 
 def feature_reduction(
     encoder_id, dataset_id, features_dir, reduction_dir,
-    seed=0, n_splits=N_SPLITS, layer=-1 ):
+    seed=0, n_folds=N_FOLDS, n_repeats=N_REPEATS, layer=-1 ):
 
     os.makedirs(reduction_dir, exist_ok=True)
+    n_splits = n_folds * n_repeats
 
-    # Unique filename: prevents mixing experiments
+    # Unique filename: prevents mixing experiments (and old 60/40-split results)
     k_tag = "-".join(map(str, K_VALUES))
     file_name = (
         f"reduction__{encoder_id.replace('/', '_')}__"
         f"{dataset_id.replace('/', '_')}__"
-        f"layer{layer}__seed{seed}__splits{n_splits}__k{k_tag}.json"
+        f"layer{layer}__seed{seed}__cv{n_folds}x{n_repeats}__k{k_tag}.json"
     )
     path = os.path.join(reduction_dir, file_name)
 
@@ -95,7 +97,8 @@ def feature_reduction(
         with open(path) as f:
             saved = json.load(f)
 
-        if (saved["n_splits"] == n_splits
+        if (saved.get("n_folds") == n_folds
+            and saved.get("n_repeats") == n_repeats
             and saved["k_values"] == K_VALUES
             and len(saved["runs"]) == n_splits * len(K_VALUES)):
             print("Already completed:", file_name)
@@ -109,9 +112,9 @@ def feature_reduction(
 
     assert X.shape[1] == 768
 
-    # Patient-aware splitting
+    # Patient-aware repeated k-fold splitting
     splits = make_safe_splits(
-        y, groups, n_splits=n_splits, seed=seed
+        y, groups, n_folds=n_folds, n_repeats=n_repeats, seed=seed
     )
 
     runs = []
@@ -150,6 +153,8 @@ def feature_reduction(
 
             runs.append({
                 "split": i + 1,
+                "repeat": i // n_folds + 1,
+                "fold": i % n_folds + 1,
                 "k": int(k),
                 "auc": float(score),
                 "delta_auc": float(score - full_auc)
@@ -165,6 +170,8 @@ def feature_reduction(
         "layer": layer,
         "seed": seed,
         "patient_split": groups is not None,
+        "n_folds": n_folds,
+        "n_repeats": n_repeats,
         "n_splits": n_splits,
         "k_values": list(K_VALUES),
         "runs": runs,
