@@ -5,12 +5,14 @@ import torch
 import xgboost as xgb
 
 from training import make_safe_splits
+from metrics import luo_score
 from sklearn.metrics import roc_auc_score
 
 # Experiment settings
 K_VALUES = [25, 50, 100, 200, 400, 768]
 N_FOLDS = 5      # 5-fold cross-validation ...
 N_REPEATS = 4    # ... repeated 4 times = 20 splits
+METHODS = ["gain", "luo", "random"]   # how the top-k features are ranked
 
 
 # 1. Loads the 768 extracted features from the cache
@@ -85,10 +87,11 @@ def feature_reduction(
 
     # Unique filename: prevents mixing experiments (and old 60/40-split results)
     k_tag = "-".join(map(str, K_VALUES))
+    m_tag = "-".join(METHODS)
     file_name = (
         f"reduction__{encoder_id.replace('/', '_')}__"
         f"{dataset_id.replace('/', '_')}__"
-        f"layer{layer}__seed{seed}__cv{n_folds}x{n_repeats}__k{k_tag}.json"
+        f"layer{layer}__seed{seed}__cv{n_folds}x{n_repeats}__k{k_tag}__{m_tag}.json"
     )
     path = os.path.join(reduction_dir, file_name)
 
@@ -100,7 +103,8 @@ def feature_reduction(
         if (saved.get("n_folds") == n_folds
             and saved.get("n_repeats") == n_repeats
             and saved["k_values"] == K_VALUES
-            and len(saved["runs"]) == n_splits * len(K_VALUES)):
+            and saved.get("methods") == METHODS
+            and len(saved["runs"]) == n_splits * len(K_VALUES) * len(METHODS)):
             print("Already completed:", file_name)
             return saved
 
@@ -119,6 +123,7 @@ def feature_reduction(
 
     runs = []
     shares = []
+    luos = []
 
     for i, (train_idx, val_idx) in enumerate(splits):
 
@@ -131,34 +136,45 @@ def feature_reduction(
 
         full_auc = auc(full, X_val, y_val)
 
-        # 2. Calculate total_gain using training data only
-        share = total_gain_share(full, X.shape[1])
+        # 2. Score every feature using training data only
+        share = total_gain_share(full, X.shape[1])   # XGBoost total_gain share
+        luo = luo_score(X_train, y_train)            # class separability of each feature alone
         shares.append(share.tolist())
+        luos.append(luo.tolist())
 
-        # 3. Rank features from most to least important
-        ranking = np.argsort(-share, kind="stable")
+        # 3. Rank features from most to least important, one ranking per method
+        rankings = {
+            "gain": np.argsort(-share, kind="stable"),
+            "luo": np.argsort(-luo, kind="stable"),
+            # Chance baseline: a new random order on every split
+            "random": np.random.default_rng([seed, i]).permutation(X.shape[1]),
+        }
 
-        # 4. Retrain with different numbers of features
-        for k in K_VALUES:
+        # 4. Retrain with the top-k features of every ranking
+        for method in METHODS:
+            ranking = rankings[method]
 
-            if k == X.shape[1]:
-                score = full_auc
-            else:
-                selected = ranking[:k]
+            for k in K_VALUES:
 
-                model = new_model(seed + i)
-                model.fit(X_train[:, selected], y_train)
+                if k == X.shape[1]:
+                    score = full_auc
+                else:
+                    selected = ranking[:k]
 
-                score = auc(model, X_val[:, selected], y_val)
+                    model = new_model(seed + i)
+                    model.fit(X_train[:, selected], y_train)
 
-            runs.append({
-                "split": i + 1,
-                "repeat": i // n_folds + 1,
-                "fold": i % n_folds + 1,
-                "k": int(k),
-                "auc": float(score),
-                "delta_auc": float(score - full_auc)
-            })
+                    score = auc(model, X_val[:, selected], y_val)
+
+                runs.append({
+                    "split": i + 1,
+                    "repeat": i // n_folds + 1,
+                    "fold": i % n_folds + 1,
+                    "method": method,
+                    "k": int(k),
+                    "auc": float(score),
+                    "delta_auc": float(score - full_auc)
+                })
 
         if (i + 1) % 5 == 0 or i + 1 == n_splits:
             print(f"Completed {i+1}/{n_splits} splits")
@@ -174,8 +190,10 @@ def feature_reduction(
         "n_repeats": n_repeats,
         "n_splits": n_splits,
         "k_values": list(K_VALUES),
+        "methods": list(METHODS),
         "runs": runs,
-        "total_gain_share": shares
+        "total_gain_share": shares,   # per split, from the training fold
+        "luo_score": luos             # per split, from the training fold
     }
 
     with open(path, "w") as f:
