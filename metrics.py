@@ -35,6 +35,19 @@ def pca(X, variance=0.9):
     return model.n_components_, model.transform(X)
 
 
+def pca_loading_score(X, variance=0.9):
+
+    # Same standardised PCA as pca(): the components that explain more than 90% of the variance
+    X = StandardScaler().fit_transform(X)
+    model = PCA(n_components=variance, svd_solver="full").fit(X)
+
+    # Importance of feature k: its squared loading on every kept component, weighted by the
+    # share of variance the component explains. This is feature k's communality (the share of
+    # its variance the 90% subspace reconstructs) / n_features: features lying in the dominant,
+    # shared directions score high, idiosyncratic features score low. Labels are not used.
+    return model.explained_variance_ratio_ @ model.components_ ** 2   # (features,)
+
+
 def _test_luo_score():
 
     # 1. Hand-computed: means 0 and 2, stds 1 and 1 -> |0 - 2| / (1 + 1) = 1
@@ -56,4 +69,28 @@ def _test_luo_score():
     assert luo_score(np.zeros((4, 7)), y).shape == (7,), "Should return one score per feature"
 
     print("luo_score: OK")
+    return True
+
+
+def _test_pca_loading_score():
+
+    rng = np.random.default_rng(0)
+
+    # Like an embedding: features 0-59 driven by 3 shared factors, features 60-79 idiosyncratic noise
+    factors = rng.normal(size=(1000, 3))
+    shared = np.repeat(factors, 20, axis=1) + 0.1 * rng.normal(size=(1000, 60))
+    X = np.hstack([shared, rng.normal(size=(1000, 20))])
+    scores = pca_loading_score(X)
+
+    # 1. One non-negative score per feature
+    assert scores.shape == (80,) and np.all(scores >= 0), "Should return one non-negative score per feature"
+
+    # 2. The features lying in the dominant subspace rank first
+    assert set(np.argsort(-scores)[:60]) == set(range(60)), "Shared-factor features should rank first"
+
+    # 3. Scores sum to the explained variance kept (loadings are unit vectors)
+    model = PCA(n_components=0.9, svd_solver="full").fit(StandardScaler().fit_transform(X))
+    assert np.isclose(scores.sum(), model.explained_variance_ratio_.sum()), "Should sum to the variance kept"
+
+    print("pca_loading_score: OK")
     return True

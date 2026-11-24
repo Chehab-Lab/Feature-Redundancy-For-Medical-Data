@@ -5,14 +5,14 @@ import torch
 import xgboost as xgb
 
 from training import make_safe_splits
-from metrics import luo_score
+from metrics import luo_score, pca_loading_score
 from sklearn.metrics import roc_auc_score
 
 # Experiment settings
 K_VALUES = [25, 50, 100, 200, 400, 768]
 N_FOLDS = 5      # 5-fold cross-validation ...
 N_REPEATS = 4    # ... repeated 4 times = 20 splits
-METHODS = ["gain", "luo", "random"]   # how the top-k features are ranked
+METHODS = ["gain", "luo", "pca_loading", "random"]   # how the top-k features are ranked
 
 
 # 1. Loads the 768 extracted features from the cache
@@ -124,6 +124,7 @@ def feature_reduction(
     runs = []
     shares = []
     luos = []
+    loadings = []
 
     for i, (train_idx, val_idx) in enumerate(splits):
 
@@ -139,13 +140,16 @@ def feature_reduction(
         # 2. Score every feature using training data only
         share = total_gain_share(full, X.shape[1])   # XGBoost total_gain share
         luo = luo_score(X_train, y_train)            # class separability of each feature alone
+        loading = pca_loading_score(X_train)         # share of the dominant (90%) variance, no labels
         shares.append(share.tolist())
         luos.append(luo.tolist())
+        loadings.append(loading.tolist())
 
         # 3. Rank features from most to least important, one ranking per method
         rankings = {
             "gain": np.argsort(-share, kind="stable"),
             "luo": np.argsort(-luo, kind="stable"),
+            "pca_loading": np.argsort(-loading, kind="stable"),
             # Chance baseline: a new random order on every split
             "random": np.random.default_rng([seed, i]).permutation(X.shape[1]),
         }
@@ -193,7 +197,8 @@ def feature_reduction(
         "methods": list(METHODS),
         "runs": runs,
         "total_gain_share": shares,   # per split, from the training fold
-        "luo_score": luos             # per split, from the training fold
+        "luo_score": luos,            # per split, from the training fold
+        "pca_loading_score": loadings # per split, from the training fold
     }
 
     with open(path, "w") as f:
