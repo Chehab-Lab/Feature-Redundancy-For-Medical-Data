@@ -50,20 +50,28 @@ def make_safe_splits(y, groups=None, n_folds=5, n_repeats=4, seed=0, max_tries=3
     return splits
 
 
+def new_xgboost(seed=0, device=None):
+
+    # The XGBoost classifier of every analysis: same hyperparameters everywhere
+    if device is None or not torch.cuda.is_available():
+        device = "cuda" if torch.cuda.is_available() else "cpu"
+    return xgb.XGBClassifier(
+        n_estimators=200,
+        max_depth=4,
+        learning_rate=0.1,
+        tree_method="hist",
+        device=device,
+        random_state=seed,
+    )
+
+
 def train_xgboost(X, y, groups=None, seed=0, n_folds=5, n_repeats=4):
 
     # 5-fold cross-validation repeated 4 times = 20 (train, validation) splits;
     # by patient when groups (the patient of each image) is given
     splits = make_safe_splits(y, groups, n_folds=n_folds, n_repeats=n_repeats, seed=seed)
 
-    model = xgb.XGBClassifier(
-        n_estimators=200,
-        max_depth=4,
-        learning_rate=0.1,
-        tree_method="hist",
-        device="cuda" if torch.cuda.is_available() else "cpu",
-        random_state=seed,
-    )
+    model = new_xgboost(seed)
 
     # Validation AUC: 2 classes -> ROC AUC, more -> one-vs-rest AUC averaged over the classes
     scoring = "roc_auc" if len(np.unique(y)) == 2 else "roc_auc_ovr"

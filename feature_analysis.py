@@ -2,7 +2,10 @@ from torch.utils.data import DataLoader
 from encoders import get_encoder, get_transform, get_features
 from dataset import MedicalDataset
 from metrics import pca, luo_score
-from training import train_xgboost
+from training import train_xgboost, make_safe_splits, new_xgboost
+from sklearn.decomposition import PCA
+from sklearn.preprocessing import StandardScaler
+from sklearn.metrics import roc_auc_score
 import numpy as np
 import torch
 import json
@@ -194,4 +197,65 @@ def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
         "gain": gains.mean(axis=0).tolist(),   # averaged over the 20 splits
     }
     save_result(result, "xgb", encoder_id, dataset_id, results_dir, layer, seed)
+    return result
+
+
+def _validation_auc(model, X, y):
+
+    # 2 classes -> ROC AUC, more -> one-vs-rest AUC averaged over the classes (as in train_xgboost)
+    proba = model.predict_proba(X)
+    if proba.shape[1] == 2:
+        return float(roc_auc_score(y, proba[:, 1]))
+    return float(roc_auc_score(y, proba, multi_class="ovr"))
+
+
+def xgb_pca_vs_luo_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda",
+                            variance=0.9):
+
+    X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+
+    # Same 20 patient-level splits as xgb_score_analysis (5 folds x 4 repeats, same seed)
+    n_folds, n_repeats = 5, 4
+    splits = make_safe_splits(y, groups, n_folds=n_folds, n_repeats=n_repeats, seed=seed)
+
+    pca_aucs, luo_aucs, n_components = [], [], []
+    for train_idx, val_idx in splits:
+        X_train, X_val = X[train_idx], X[val_idx]
+        y_train, y_val = y[train_idx], y[val_idx]
+
+        # 1. PCA arm: standardised PCA fitted on the training fold, the components that explain
+        #    `variance` of the variance (ranked by variance, labels not used)
+        scaler = StandardScaler().fit(X_train)
+        pca_model = PCA(n_components=variance, svd_solver="full").fit(scaler.transform(X_train))
+        n = int(pca_model.n_components_)
+        model = new_xgboost(seed, device)
+        model.fit(pca_model.transform(scaler.transform(X_train)), y_train)
+        pca_aucs.append(_validation_auc(model, pca_model.transform(scaler.transform(X_val)), y_val))
+
+        # 2. Luo arm: the same number n of raw features, the n with the highest Luo score on the training fold
+        top = np.argsort(-luo_score(X_train, y_train), kind="stable")[:n]
+        model = new_xgboost(seed, device)
+        model.fit(X_train[:, top], y_train)
+        luo_aucs.append(_validation_auc(model, X_val[:, top], y_val))
+
+        n_components.append(n)
+
+    pca_aucs, luo_aucs = np.array(pca_aucs), np.array(luo_aucs)
+    result = {
+        "encoder": encoder_id,
+        "dataset": dataset_id,
+        "layer": layer,
+        "seed": seed,
+        "n_folds": n_folds,
+        "n_repeats": n_repeats,
+        "variance": variance,
+        "n_components": n_components,          # per split: features in both arms
+        "pca_aucs": pca_aucs.tolist(),         # per split, first n PCA components
+        "luo_aucs": luo_aucs.tolist(),         # per split, top-n raw features by Luo score
+        "pca_mean_auc": float(pca_aucs.mean()),
+        "pca_std_auc": float(pca_aucs.std()),
+        "luo_mean_auc": float(luo_aucs.mean()),
+        "luo_std_auc": float(luo_aucs.std()),
+    }
+    save_result(result, "xgb_pca_vs_luo", encoder_id, dataset_id, results_dir, layer, seed)
     return result
