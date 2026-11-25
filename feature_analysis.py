@@ -123,6 +123,50 @@ def luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
     return result
 
 
+def pool_by_patient(X, y, groups):
+
+    # One row per (patient, label): the mean feature vector of that patient's images with that label.
+    # A patient with images of several labels (e.g. patches of different Gleason grades) gives one row per label.
+    keys = np.array([f"{g}\x00{label}" for g, label in zip(groups, y)])
+    unique_keys, inverse = np.unique(keys, return_inverse=True)
+
+    counts = np.bincount(inverse)
+    X_pooled = np.zeros((len(unique_keys), X.shape[1]))
+    np.add.at(X_pooled, inverse, X)
+    X_pooled /= counts[:, None]
+
+    # Label of every row: every image of a row has the same label by construction
+    y_pooled = np.zeros(len(unique_keys), dtype=y.dtype)
+    y_pooled[inverse] = y
+    return X_pooled, y_pooled
+
+
+def pooled_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
+
+    X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
+    if groups is None:
+        raise ValueError(f"{dataset_id} has no patient IDs; pooled Luo needs them")
+
+    # Luo score on patient means: separability between patients, not between images. Features that only
+    # recognise which patient an image comes from (stain, session) stop looking discriminative here.
+    X_pooled, y_pooled = pool_by_patient(X, y, np.asarray(groups))
+
+    result = {
+        "encoder": encoder_id,
+        "dataset": dataset_id,
+        "layer": layer,
+        "seed": seed,
+        "n_images": int(len(y)),
+        "n_pooled": int(len(y_pooled)),                    # number of (patient, label) rows
+        "pooled_per_class": np.bincount(y_pooled).tolist(),
+        "luo_score": luo_score(X_pooled, y_pooled).tolist(),
+        # Shuffled labels on the pooled rows: the chance level for this (smaller) number of rows
+        "random_baseline": random_baseline(X_pooled, y_pooled, seed=seed).tolist(),
+    }
+    save_result(result, "pooled_luo", encoder_id, dataset_id, results_dir, layer, seed)
+    return result
+
+
 def xgb_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
     X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
