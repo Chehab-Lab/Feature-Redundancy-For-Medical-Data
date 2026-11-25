@@ -4,3 +4,6 @@ __pycache__/
 # Cached encoder features and analysis reports
 feature_cache/
 results/
+
+# Paper draft (kept local)
+paper/
