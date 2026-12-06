@@ -1,7 +1,7 @@
 from torch.utils.data import DataLoader
 from encoders import get_encoder, get_transform, get_features
 from dataset import MedicalDataset
-from metrics import pca, luo_score
+from metrics import pca, snr
 from training import train_xgboost, make_safe_splits, new_xgboost
 from sklearn.decomposition import PCA
 from sklearn.preprocessing import StandardScaler
@@ -66,9 +66,9 @@ def save_result(result, analysis, encoder_id, dataset_id, results_dir, layer, se
 
 def random_baseline(X, y, n_shuffles=100, seed=0):
 
-    # Luo score with shuffled labels, averaged over n_shuffles: the score of each feature by chance
+    # SNR with shuffled labels, averaged over n_shuffles: the score of each feature by chance
     rng = np.random.default_rng(seed)
-    return np.mean([luo_score(X, rng.permutation(y)) for _ in range(n_shuffles)], axis=0)
+    return np.mean([snr(X, rng.permutation(y)) for _ in range(n_shuffles)], axis=0)
 
 
 def pca_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
@@ -89,11 +89,11 @@ def pca_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, ba
     return result
 
 
-def pca_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
+def pc_snr_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
     X, y, _ = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
-    # Luo score of every PCA component (PC1 first), and the same with shuffled labels
+    # SNR of every PCA component (PC1 first), and the same with shuffled labels
     n_components, X_pca = pca(X)
 
     result = {
@@ -102,27 +102,27 @@ def pca_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0
         "layer": layer,
         "seed": seed,
         "n_components": int(n_components),
-        "luo_score": luo_score(X_pca, y).tolist(),
+        "snr": snr(X_pca, y).tolist(),
         "random_baseline": random_baseline(X_pca, y, seed=seed).tolist(),
     }
-    save_result(result, "pca_luo", encoder_id, dataset_id, results_dir, layer, seed)
+    save_result(result, "pc_snr", encoder_id, dataset_id, results_dir, layer, seed)
     return result
 
 
-def luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
+def snr_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
     X, y, _ = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
 
-    # Luo score of every feature, and the same with shuffled labels
+    # SNR of every feature, and the same with shuffled labels
     result = {
         "encoder": encoder_id,
         "dataset": dataset_id,
         "layer": layer,
         "seed": seed,
-        "luo_score": luo_score(X, y).tolist(),
+        "snr": snr(X, y).tolist(),
         "random_baseline": random_baseline(X, y, seed=seed).tolist(),
     }
-    save_result(result, "luo", encoder_id, dataset_id, results_dir, layer, seed)
+    save_result(result, "snr", encoder_id, dataset_id, results_dir, layer, seed)
     return result
 
 
@@ -144,13 +144,13 @@ def pool_by_patient(X, y, groups):
     return X_pooled, y_pooled
 
 
-def pooled_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
+def pooled_snr_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda"):
 
     X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
     if groups is None:
-        raise ValueError(f"{dataset_id} has no patient IDs; pooled Luo needs them")
+        raise ValueError(f"{dataset_id} has no patient IDs; pooled SNR needs them")
 
-    # Luo score on patient means: separability between patients, not between images. Features that only
+    # SNR on patient means: separability between patients, not between images. Features that only
     # recognise which patient an image comes from (stain, session) stop looking discriminative here.
     X_pooled, y_pooled = pool_by_patient(X, y, np.asarray(groups))
 
@@ -162,11 +162,11 @@ def pooled_luo_score_analysis(encoder_id, dataset_id, results_dir, layer=-1, see
         "n_images": int(len(y)),
         "n_pooled": int(len(y_pooled)),                    # number of (patient, label) rows
         "pooled_per_class": np.bincount(y_pooled).tolist(),
-        "luo_score": luo_score(X_pooled, y_pooled).tolist(),
+        "snr": snr(X_pooled, y_pooled).tolist(),
         # Shuffled labels on the pooled rows: the chance level for this (smaller) number of rows
         "random_baseline": random_baseline(X_pooled, y_pooled, seed=seed).tolist(),
     }
-    save_result(result, "pooled_luo", encoder_id, dataset_id, results_dir, layer, seed)
+    save_result(result, "pooled_snr", encoder_id, dataset_id, results_dir, layer, seed)
     return result
 
 
@@ -209,7 +209,7 @@ def _validation_auc(model, X, y):
     return float(roc_auc_score(y, proba, multi_class="ovr"))
 
 
-def xgb_pca_vs_luo_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda",
+def xgb_pca_vs_snr_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=0, batch_size=32, device="cuda",
                             variance=0.9):
 
     X, y, groups = load_features(encoder_id, dataset_id, layer, seed, batch_size, device)
@@ -218,7 +218,7 @@ def xgb_pca_vs_luo_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=
     n_folds, n_repeats = 5, 4
     splits = make_safe_splits(y, groups, n_folds=n_folds, n_repeats=n_repeats, seed=seed)
 
-    pca_aucs, luo_aucs, n_components = [], [], []
+    pca_aucs, snr_aucs, n_components = [], [], []
     for train_idx, val_idx in splits:
         X_train, X_val = X[train_idx], X[val_idx]
         y_train, y_val = y[train_idx], y[val_idx]
@@ -232,15 +232,15 @@ def xgb_pca_vs_luo_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=
         model.fit(pca_model.transform(scaler.transform(X_train)), y_train)
         pca_aucs.append(_validation_auc(model, pca_model.transform(scaler.transform(X_val)), y_val))
 
-        # 2. Luo arm: the same number n of raw features, the n with the highest Luo score on the training fold
-        top = np.argsort(-luo_score(X_train, y_train), kind="stable")[:n]
+        # 2. SNR arm: the same number n of raw features, the n with the highest SNR on the training fold
+        top = np.argsort(-snr(X_train, y_train), kind="stable")[:n]
         model = new_xgboost(seed, device)
         model.fit(X_train[:, top], y_train)
-        luo_aucs.append(_validation_auc(model, X_val[:, top], y_val))
+        snr_aucs.append(_validation_auc(model, X_val[:, top], y_val))
 
         n_components.append(n)
 
-    pca_aucs, luo_aucs = np.array(pca_aucs), np.array(luo_aucs)
+    pca_aucs, snr_aucs = np.array(pca_aucs), np.array(snr_aucs)
     result = {
         "encoder": encoder_id,
         "dataset": dataset_id,
@@ -251,11 +251,11 @@ def xgb_pca_vs_luo_analysis(encoder_id, dataset_id, results_dir, layer=-1, seed=
         "variance": variance,
         "n_components": n_components,          # per split: features in both arms
         "pca_aucs": pca_aucs.tolist(),         # per split, first n PCA components
-        "luo_aucs": luo_aucs.tolist(),         # per split, top-n raw features by Luo score
+        "snr_aucs": snr_aucs.tolist(),         # per split, top-n raw features by SNR
         "pca_mean_auc": float(pca_aucs.mean()),
         "pca_std_auc": float(pca_aucs.std()),
-        "luo_mean_auc": float(luo_aucs.mean()),
-        "luo_std_auc": float(luo_aucs.std()),
+        "snr_mean_auc": float(snr_aucs.mean()),
+        "snr_std_auc": float(snr_aucs.std()),
     }
-    save_result(result, "xgb_pca_vs_luo", encoder_id, dataset_id, results_dir, layer, seed)
+    save_result(result, "xgb_pca_vs_snr", encoder_id, dataset_id, results_dir, layer, seed)
     return result

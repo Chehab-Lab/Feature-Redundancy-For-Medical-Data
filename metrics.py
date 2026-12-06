@@ -3,11 +3,11 @@ from sklearn.preprocessing import StandardScaler
 import numpy as np
 
 
-def luo_score(X, y, eps=1e-12):
+def snr(X, y, eps=1e-12):
 
-    # Luo et al. (2022): importance of feature k for 2 classes a, b
+    # Class signal-to-noise ratio (Golub et al., 1999; Luo et al., 2022, Eq. 6) of feature k for 2 classes a, b
     #   w_k = |mean_a,k - mean_b,k| / (std_a,k + std_b,k)
-    # Multi-class: average w_k over every pair of classes (2 classes -> exactly Luo)
+    # Multi-class: average w_k over every pair of classes (2 classes -> exactly the SNR)
     classes = np.unique(y)
     if len(classes) < 2:
         raise ValueError(f"Need at least 2 classes, got {len(classes)}")
@@ -31,7 +31,7 @@ def pca(X, variance=0.9):
     # Smallest number of components that explain more than 90% of the variance
     model = PCA(n_components=variance, svd_solver="full").fit(X)
 
-    # Every image projected on those components: (images, n_components), ready for luo_score
+    # Every image projected on those components: (images, n_components), ready for snr
     return model.n_components_, model.transform(X)
 
 
@@ -48,27 +48,27 @@ def pca_loading_score(X, variance=0.9):
     return model.explained_variance_ratio_ @ model.components_ ** 2   # (features,)
 
 
-def _test_luo_score():
+def _test_snr():
 
     # 1. Hand-computed: means 0 and 2, stds 1 and 1 -> |0 - 2| / (1 + 1) = 1
     X = np.array([[-1.0], [1.0], [1.0], [3.0]])
     y = np.array([0, 0, 1, 1])
-    assert np.isclose(luo_score(X, y)[0], 1), "Should match Luo's formula"
+    assert np.isclose(snr(X, y)[0], 1), "Should match the SNR formula"
 
     # 2. Labels that are not 0, 1, 2 (e.g. JCBTD's 1, 2, 3) give the same scores
     X = np.array([[0.0], [1.0], [5.0], [6.0], [10.0], [11.0]])
-    assert np.allclose(luo_score(X, np.array([0, 0, 1, 1, 2, 2])), luo_score(X, np.array([1, 1, 2, 2, 3, 3]))), \
+    assert np.allclose(snr(X, np.array([0, 0, 1, 1, 2, 2])), snr(X, np.array([1, 1, 2, 2, 3, 3]))), \
         "Label values should not matter"
 
     # 3. Constant feature (std 0 in every class) -> 0, not NaN
     X = np.ones((4, 1))
     y = np.array([0, 0, 1, 1])
-    assert luo_score(X, y)[0] == 0, "Constant feature should give 0, not NaN"
+    assert snr(X, y)[0] == 0, "Constant feature should give 0, not NaN"
 
     # 4. One score per feature
-    assert luo_score(np.zeros((4, 7)), y).shape == (7,), "Should return one score per feature"
+    assert snr(np.zeros((4, 7)), y).shape == (7,), "Should return one score per feature"
 
-    print("luo_score: OK")
+    print("snr: OK")
     return True
 
 
