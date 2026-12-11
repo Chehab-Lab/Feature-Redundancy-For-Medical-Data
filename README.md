@@ -1,20 +1,23 @@
-# How Many Dimensions Does a Medical Foundation-Model Embedding Need?
+# Separability Meets Redundancy: An Exploration of Frozen Vision Embeddings Across Medical Imaging Datasets
 
 [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
 [![Datasets on Hugging Face](https://img.shields.io/badge/%F0%9F%A4%97%20Datasets-chehablab-yellow.svg)](https://huggingface.co/chehablab)
 
-Official code for **Diffuse Signal and High Redundancy Across Eight Imaging Tasks**: an analysis of how the task signal is spread over the dimensions of frozen medical foundation-model embeddings, and **PC-SNR**, a training-free score that predicts how well frozen features will perform on a new task.
+Official code for **Separability Meets Redundancy: An Exploration of Frozen Vision Embeddings Across Medical Imaging Datasets**: an analysis of how class-relevant information is spread over the dimensions of frozen vision embeddings in medical imaging, and **PC-SNR**, a training-free score that jointly captures separability and redundancy to predict downstream AUC.
 
 ## Authors
 
-- **Ahmad Mustapha**
-- **Ali Chehab**
+- **Ahmad Mustapha**<sup>1</sup> (amm90@mail.aub.edu)
+- **Jana Salman**<sup>1</sup> (jas55@mail.aub.edu)
+- **Zeina El Zein**<sup>1</sup> (zme28@mail.aub.edu)
+- **Ali Chehab**<sup>2</sup> (chehab@aub.edu.lb)
+
+<sup>1</sup> Chehab Lab, Beirut, Lebanon<br>
+<sup>2</sup> Electrical and Computer Engineering Department, American University of Beirut, Beirut, Lebanon
 
 ## Abstract
 
-Frozen foundation-model (FM) embeddings are the default input to lightweight classifiers in medical imaging, yet it is unclear how the task signal is spread over their dimensions. We study five frozen encoders (DINOv3, ViT, BiomedCLIP, RAD-DINO, CLIP) on eight medical datasets covering ultrasound, MRI, radiography, OCT, endoscopy, dermatology, cytology and histopathology, with an XGBoost probe under repeated patient-level cross-validation.
-
-Across all 40 encoder–dataset pairs, the discriminative signal is **diffuse** (almost every dimension beats a label-permutation baseline, and no small set of dimensions holds most of it) and the embeddings are **highly redundant** (90% of the variance lies in 7–24% of the dimensions, and 100 random dimensions cost only about 3 AUC points). XGBoost gain is the best feature selector at every budget, while a label-free PCA-loading ranking is no better than random. Building on these findings, **PC-SNR** sums the squared above-chance class separability of the principal components. Without training a classifier, it ranks encoders within a dataset on par with LogME and, unlike existing transferability estimators, is also comparable across tasks (Spearman ρ = 0.95 with validation AUC over all 40 pairs).
+Frozen embeddings from pretrained vision encoders are widely used for medical image classification, yet the distribution of class-relevant information across embedding dimensions remains poorly understood. We investigate the interplay between separability and redundancy in embeddings extracted by five vision encoders across eight medical imaging datasets, using patient-level cross-validation. Our results show that class-relevant information is broadly distributed rather than concentrated in a small subset of dimensions: randomly selected subsets containing just 13% of the dimensions retain 92% of the chance-adjusted AUC at the median. Moreover, as class-relevant signal becomes more distributed across dimensions, the performance gap between deliberate feature selection and random selection decreases. Building on these observations, we propose PC-SNR, a training-free score computed over principal components that jointly captures separability and redundancy and strongly correlates with downstream AUC (Spearman's ρ = 0.95 overall and 0.81 within datasets). Our findings highlight the importance of jointly assessing separability and redundancy when analysing, compressing, and selecting frozen embeddings for medical imaging.
 
 ## Why PC-SNR?
 
