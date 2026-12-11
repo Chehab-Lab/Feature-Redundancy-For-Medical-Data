@@ -97,16 +97,16 @@ All supervised analyses use the same 20 splits (5 folds × 4 repeats), grouped b
 | RAD-DINO | `microsoft/rad-dino` |
 | BiomedCLIP | `microsoft/BiomedCLIP-PubMedBERT_256-vit_base_patch16_224` |
 
-| Dataset | Modality | Classes |
-|---|---|---|
-| NIHChestXR | X-ray | 15 |
-| JCBTD | MRI T1c | 3 |
-| PAD-UFES-20 | Clinical skin photography | 6 |
-| OCT2017 | Retinal OCT | 4 |
-| BUS-BRA | Breast ultrasound | 2 |
-| SICAPv2 | H&E histopathology | 4 |
-| C-NMC-2019 | Blood-cell microscopy | 2 |
-| LIMUC | Colonoscopy | 4 |
+| Dataset | Source | Modality | Classes | Per class |
+|---|---|---|---:|---:|
+| NIH ChestX-ray14 | Wang et al., 2017 | Chest X-ray | 11 | 800 |
+| JCBTD | Cheng et al., 2015 | Brain MRI (T1c) | 3 | 700 |
+| PAD-UFES-20 | Pacheco et al., 2020 | Skin photography | 5 | 150 |
+| OCT2017 | Kermany et al., 2018 | Retinal OCT | 4 | 3,000 |
+| BUS-BRA | Gómez-Flores et al., 2024 | Breast ultrasound | 2 | 600 |
+| SICAPv2 | Silva-Rodríguez et al., 2020 | H&E histopathology | 4 | 948 |
+| C-NMC 2019 | Mourya et al., 2019 | Blood-cell microscopy | 2 | 4,037 |
+| LIMUC | Polat et al., 2023 | Colonoscopy | 4 | 865 |
 
 ## Project Structure
 
